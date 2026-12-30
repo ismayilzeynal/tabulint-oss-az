@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Read gzip-compressed CSV, JSON, JSON Lines, and NDJSON files in the CLI and Python API.
 - Add configurable text report limits with `--max-issues` and API `max_issues` (default 50, 0 shows all).
 
 ## [0.2.0] - 2026-11-06

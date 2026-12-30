@@ -35,7 +35,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="tabulint",
         description="Check CSV, JSON, and JSON Lines datasets for common data-quality problems.",
     )
-    parser.add_argument("path", help="path to a .csv, .json, .jsonl, or .ndjson dataset")
+    parser.add_argument("path", help="path to a .csv, .json, .jsonl, or .ndjson dataset (optionally gzip-compressed with .gz)")
     parser.add_argument(
         "--allow-empty", action="store_true",
         help="accept an empty dataset by suppressing only the empty-dataset warning",

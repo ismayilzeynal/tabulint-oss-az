@@ -343,7 +343,13 @@ to an absolute path.
 | `.jsonl` | One JSON object per line; configurable encoding; blank lines are skipped |
 | `.ndjson` | Alias for `.jsonl` with the same encoding behavior |
 
-The reader is chosen from the file extension.
+Tabulint recognizes file extensions case-insensitively, including gzip inputs
+such as `.csv.gz`, `.json.gz`, `.jsonl.gz`, and `.ndjson.gz`. For example,
+`tabulint exports/orders.csv.gz --delimiter ";" --encoding cp1252` reads the
+compressed CSV directly. Reports keep the original input path.
+
+The decompressed records still need to fit in memory. Tabulint does not limit
+the decompressed size. Gzip support applies only to input files.
 
 ## Checks
 

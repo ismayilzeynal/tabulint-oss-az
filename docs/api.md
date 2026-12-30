@@ -153,6 +153,13 @@ extension. `.ndjson` uses the JSON Lines reader. Returns that reader's records
 and propagates its `TabulintError`; an unsupported or missing extension also
 raises `TabulintError`. The delimiter is ignored for JSON and JSON Lines.
 
+All four formats accept a case-insensitive `.gz` suffix. For example,
+`load_dataset("events.2026.JSONL.GZ")` and `load_jsonl("events.2026.JSONL.GZ")`
+return the same list of records. Each reader decodes the decompressed text
+using `encoding`. Invalid or truncated gzip data raises `TabulintError`.
+`check_file` keeps the compressed path in its report. The readers still load
+records into memory without a decompressed size limit.
+
 ### `load_csv`
 
 ```text

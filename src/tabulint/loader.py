@@ -2,10 +2,14 @@
 
 import codecs
 import csv
+import gzip
 import io
 import json
 import os
 import stat
+import zlib
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -95,16 +99,33 @@ def _validate_input(path: Path, encoding: str) -> None:
         if reserved:
             raise TabulintError(f"{path}: device or special file path is not a regular file")
     try:
-        mode = path.stat().st_mode
+        info = path.stat()
     except FileNotFoundError as exc:
         raise TabulintError(f"{path}: file not found") from exc
     except OSError as exc:
         raise TabulintError(
             f"{path}: could not access input file ({exc.strerror or type(exc).__name__})"
         ) from exc
-    if not stat.S_ISREG(mode):
-        kind = "directory" if stat.S_ISDIR(mode) else "device or special file"
+    if not stat.S_ISREG(info.st_mode):
+        kind = "directory" if stat.S_ISDIR(info.st_mode) else "device or special file"
         raise TabulintError(f"{path}: input is a {kind}, not a regular file")
+    if path.suffix.lower() == ".gz" and info.st_size == 0:
+        raise TabulintError(f"{path}: empty file has no gzip header")
+
+
+@contextmanager
+def _open_text(path: Path, encoding: str, *, newline: str | None = None) -> Iterator[TextIO]:
+    if path.suffix.lower() != ".gz":
+        with path.open("r", encoding=encoding, newline=newline) as handle:
+            yield handle
+        return
+
+    # gzip validates the stream as it is read, including the trailer at EOF.
+    try:
+        with gzip.open(path, "rt", encoding=encoding, newline=newline) as compressed:
+            yield compressed
+    except (gzip.BadGzipFile, EOFError, zlib.error) as exc:
+        raise TabulintError(f"{path}: invalid or truncated gzip data") from exc
 
 
 def load_csv(
@@ -130,7 +151,7 @@ def _read_csv(
         )
     _validate_input(path, encoding)
     try:
-        with path.open("r", newline="", encoding=encoding) as handle:
+        with _open_text(path, encoding, newline="") as handle:
             if _is_blank(handle):
                 return _LoadedDataset([], empty_message="input file is empty or contains only whitespace")
             reader = csv.DictReader(handle, delimiter=delimiter, strict=True)
@@ -186,7 +207,8 @@ def _read_json(path: str | Path, *, encoding: str = "utf-8") -> _LoadedDataset:
     path = Path(path)
     _validate_input(path, encoding)
     try:
-        text = path.read_text(encoding=encoding)
+        with _open_text(path, encoding) as handle:
+            text = handle.read()
     except FileNotFoundError as exc:
         raise TabulintError(f"{path}: file not found") from exc
     except UnicodeError as exc:
@@ -227,7 +249,7 @@ def _read_jsonl(path: str | Path, *, encoding: str = "utf-8") -> _LoadedDataset:
     _validate_input(path, encoding)
     rows: list[Record] = []
     try:
-        with path.open("r", encoding=encoding) as handle:
+        with _open_text(path, encoding) as handle:
             for line_number, line in enumerate(handle, start=1):
                 if not line.strip():
                     continue
@@ -272,7 +294,10 @@ def load_dataset(
 def _load_dataset(
     path: str | Path, *, delimiter: str = ",", encoding: str = "utf-8"
 ) -> _LoadedDataset:
-    suffix = Path(path).suffix.lower()
+    source = Path(path)
+    if source.suffix.lower() == ".gz":
+        source = source.with_suffix("")
+    suffix = source.suffix.lower()
     if suffix == ".csv":
         return _read_csv(path, delimiter=delimiter, encoding=encoding)
     if suffix == ".json":
